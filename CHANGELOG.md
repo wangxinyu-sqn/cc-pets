@@ -53,6 +53,12 @@ truth for the version.
 - Let prerelease builds such as `2.6.0-beta.3` receive the stable release of the same version or later.
 - Fix a crash when dequeuing low-quota alerts.
 
+## [2.6.0-beta.18] - 2026-12-09
+
+- Jump to the matching Rex session from bubbles, status cards and the session list. Turn on Remote Control in Rex Settings → General to select the tab as well.
+- Show one line per incoming Bridge message, deliver waiting messages in a single turn, and stop late Codex notices without a model call.
+- Reduce Bridge context use: the session identity is no longer repeated on every turn, and tool descriptions are shorter.
+
 ## [2.6.0-beta.17] - 2026-12-04
 
 - Show concise Bridge arrival notices and deliver concurrent messages in inbox order. Claude Code terminals can display summaries through the bundled notice plugin.
