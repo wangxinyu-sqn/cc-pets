@@ -180,8 +180,9 @@ Codex 桌面端的持久化聊天也会出现在会话列表并计入在线数�
 
 所有 Hook 状态卡都可以点击；右侧圆形状态图标会展开最近 8 个在线 Agent 终端会话。
 macOS Terminal 和 iTerm2 会按 TTY 精确选中对应标签页或 Session，Ghostty 1.4+ 还支持精确选择分屏。
+Rex 默认只能选中会话；在 Rex 设置 → General 中打开 Remote Control 后可选中标签页。通过 Rex 连接的远程主机不支持。
 VS Code 和 JetBrains IDE 通过随包扩展精确选择终端；未安装扩展时，以及 Warp、WezTerm 和旧版 Ghostty，
-仅前置对应应用。跳转 Terminal、iTerm2 或 Ghostty 时，macOS 可能要求 Automation 权限，
+仅前置对应应用。跳转 Terminal、iTerm2、Ghostty 或 Rex 时，macOS 可能要求 Automation 权限，
 可在「设置 → 终端跳转」管理权限与扩展。
 
 ### 鼠标互动

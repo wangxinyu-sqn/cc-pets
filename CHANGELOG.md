@@ -36,6 +36,10 @@ truth for the version.
 - When routing can't be determined from the supported settings, print a reason and allow startup. Turn on **Strict Routing** to block startup instead.
 - For `agy`, check only that Shadowrocket is connected: Google's service domains have no `/cdn-cgi/trace` endpoint.
 
+### Terminal jump
+
+- Clicking a bubble, status card or session list entry jumps to the matching session in Rex, which requires Automation permission. With Remote Control turned on in Rex Settings → General, it selects the tab as well. If the split is closed or permission is denied, Rex is only brought forward.
+
 ### Pets
 
 - Add a **Discover Pets** tab to the Pet page: browse PetDex community pets 25 per page with page jump, search, a kind filter and Hide Installed. Pets are sorted by installs by default, matching the PetDex gallery, and cards show install counts.

@@ -340,7 +340,7 @@
     if (tty.length > 0 && self.lastTerminalFocusTarget.count > 0) {
         NSMutableDictionary *target = [self.lastTerminalFocusTarget mutableCopy];
         target[@"tty"] = tty;
-        [target removeObjectsForKeys:@[@"session", @"ideInstance", @"ideTerminal", @"bridgeTitleToken", @"clientPid", @"clientStartedAt"]];
+        [target removeObjectsForKeys:@[@"session", @"ideInstance", @"ideTerminal", @"rexBlock", @"bridgeTitleToken", @"clientPid", @"clientStartedAt"]];
         return target;
     }
     return nil;

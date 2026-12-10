@@ -106,11 +106,13 @@ the list after 60 idle seconds.
 
 Every hook status card is clickable. The circular status icon lists up to eight
 recent online Agent terminal sessions. Terminal.app and iTerm2 are selected
-precisely by TTY; Ghostty 1.4+ also selects the exact tab and split. VS Code and
+precisely by TTY; Ghostty 1.4+ also selects the exact tab and split. Rex selects
+the session; turn on Remote Control in Rex Settings → General to select the tab
+as well. Sessions on remote Rex hosts are not supported. VS Code and
 JetBrains IDEs use their bundled extensions for exact terminal selection. Without
 an extension, or for Warp, WezTerm and older Ghostty versions, the owning app is
-brought forward. macOS may request Automation permission for Terminal.app, iTerm2
-and Ghostty. Manage permissions and extensions in Settings → Terminal Jump.
+brought forward. macOS may request Automation permission for Terminal.app, iTerm2,
+Ghostty and Rex. Manage permissions and extensions in Settings → Terminal Jump.
 
 ### Install from source
 

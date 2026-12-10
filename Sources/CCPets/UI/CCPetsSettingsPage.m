@@ -6,6 +6,7 @@
 #import "CCPetsImageLoader.h"
 #import "CCPetsIDEIntegration.h"
 #import "CCPetsTerminalIntegration.h"
+#import "CCPetsRexIntegration.h"
 #import "CCPetsVSCodeIntegration.h"
 #import "CCPetsL10n.h"
 #import "CCPetsPaths.h"
@@ -1127,7 +1128,10 @@ static const NSUInteger PetPickerColumns = 4;
     BOOL ghostty = [terminal[@"group"] isEqualToString:@"ghostty"];
     NSString *title = [bundleID isEqualToString:@"com.apple.Terminal"] ? L(@"macOS Terminal") : terminal[@"name"];
     if (ghostty && [terminal[@"version"] length]) title = [NSString stringWithFormat:@"%@ %@", title, terminal[@"version"]];
-    NSString *granted = ghostty ? L(@"Selects the tab and split by TTY")
+    NSString *granted = [terminal[@"group"] isEqualToString:@"rex"]
+        ? (CCPetsRexRemoteControlEnabled() ? L(@"Selects the session and tab")
+            : L(@"Selects the session only — turn on Remote Control in Rex Settings → General to select the tab"))
+        : ghostty ? L(@"Selects the tab and split by TTY")
         : ([bundleID isEqualToString:@"com.googlecode.iterm2"] ? L(@"Selects the session by TTY") : L(@"Selects the tab by TTY"));
     NSString *subtitle;
     NSArray<NSView *> *controls;

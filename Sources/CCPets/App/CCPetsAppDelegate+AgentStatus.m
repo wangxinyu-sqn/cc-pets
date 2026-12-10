@@ -680,6 +680,7 @@
     if ([lower containsString:@"ghostty"]) return @"Ghostty";
     if ([lower containsString:@"warp"]) return @"Warp";
     if ([lower containsString:@"wezterm"]) return @"WezTerm";
+    if ([lower isEqualToString:@"rex"]) return @"Rex";
     if (program.length > 0) return program;
     NSString *bundleID = SanitizedShortString(target[@"bundleID"], 128);
     return bundleID.length > 0 ? bundleID : @"Terminal";

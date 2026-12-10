@@ -949,6 +949,8 @@
 "Selects the tab by TTY" = "按 TTY 选中标签页";
 "Selects the session by TTY" = "按 TTY 选中会话";
 "Selects the tab and split by TTY" = "按 TTY 选中标签页和分屏";
+"Selects the session and tab" = "选中会话和标签页";
+"Selects the session only — turn on Remote Control in Rex Settings → General to select the tab" = "只能选中会话；在 Rex 设置 → General 中打开 Remote Control 后可选中标签页";
 "Allowed" = "已授权";
 "Automation denied — the jump only brings the app forward" = "自动化权限被拒绝，跳转只能激活应用";
 "Open System Settings…" = "打开系统设置…";

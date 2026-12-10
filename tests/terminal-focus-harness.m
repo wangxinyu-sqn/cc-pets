@@ -1,5 +1,8 @@
 #import <Foundation/Foundation.h>
 #import "CCPetsTerminalFocus.h"
+#import "CCPetsRexIntegration.h"
+#import <util.h>
+#import <sys/wait.h>
 #import <sqlite3.h>
 #import <math.h>
 
@@ -262,6 +265,102 @@ static BOOL CheckCodexLaunchPairing(void) {
     return ok;
 }
 
+// 分屏 ID 只在 Rex 自己的终端里可信；选中分屏走 rex 命令行，这里用假的 rex 核对调用和失败路径。
+static BOOL CheckRex(void) {
+    NSString *block = @"block:01a25da6-340b-79bc-849e-b60438c56c31";
+    NSString *session = @"session:01a25b58-cad5-7177-89af-7ff3d7e13ee3";
+    NSDictionary *environment = @{@"TERM_PROGRAM": @"rex", @"REX_BLOCK": block};
+    BOOL ok = [CCPetsRexBlockForProgram(@"rex", environment) isEqual:block] &&
+        [CCPetsRexBlockForProgram(@"", environment) isEqual:block] &&
+        !CCPetsRexBlockForProgram(@"ghostty", environment) &&
+        !CCPetsRexBlockForProgram(@"", @{@"TERM_PROGRAM": @"vscode", @"REX_BLOCK": block}) &&
+        !CCPetsRexBlockForProgram(@"", @{@"REX_BLOCK": block}) &&
+        !CCPetsRexBlockForProgram(@"rex", @{}) &&
+        !CCPetsRexBlockForProgram(@"rex", @{@"REX_BLOCK": @"block:x\" & quit & \""});
+    if (!ok) NSLog(@"Rex 分屏识别错误");
+
+    NSString *root = [NSTemporaryDirectory() stringByAppendingPathComponent:
+        [NSString stringWithFormat:@"cc-pets-rex-%d", getpid()]];
+    [NSFileManager.defaultManager createDirectoryAtPath:root withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString *log = [root stringByAppendingPathComponent:@"calls"];
+    NSString *window = @"window:01a25da6-3424-7a6f-a1a3-0917d376d965";
+    NSString *app = @"client:01a25da1-6a65-7d81-af97-a8310b46808d";
+    // 同一服务上还有命令行客户端和别的设备上的 Rex，只能选中进程号对得上的 App。
+    __block NSString *clients = [NSString stringWithFormat:@"{\"clients\":[{\"client_id\":\"client:00000000-0000-7000-8000-000000000001\",\"info\":{\"kind\":\"cli\"},\"principal\":{\"pid\":42}},{\"client_id\":\"client:00000000-0000-7000-8000-000000000002\",\"info\":{\"kind\":\"app\"},\"principal\":{\"pid\":7}},{\"client_id\":\"%@\",\"info\":{\"kind\":\"app\"},\"principal\":{\"pid\":42}}]}", app];
+    __block int refused = 0;
+    __block BOOL shown = NO;
+    NSString *(^select)(NSString *, NSString *) = ^NSString *(NSString *reply, NSString *target) {
+        NSString *rex = [root stringByAppendingPathComponent:@"rex"];
+        [NSFileManager.defaultManager removeItemAtPath:log error:nil];
+        [[NSString stringWithFormat:@"#!/bin/sh\necho \"${REX_BLOCK:-clean} $*\" >> '%@'\n[ \"$2\" = focus ] && exit 0\n[ \"$2\" = client ] && { echo '%@'; exit 0; }\n[ \"$2\" = -C ] && exit %d\n%@\n", log, clients, refused, reply]
+            writeToFile:rex atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [NSFileManager.defaultManager setAttributes:@{NSFilePosixPermissions: @0755} ofItemAtPath:rex error:nil];
+        return CCPetsRexSelectBlock(rex, target, 42, &shown);
+    };
+    NSString *(^calls)(void) = ^NSString *{
+        return [NSString stringWithContentsOfFile:log encoding:NSUTF8StringEncoding error:nil] ?: @"";
+    };
+    setenv("REX_BLOCK", "block:inherited", 1);
+    NSString *found = [NSString stringWithFormat:@"echo '{\"session_id\":\"%@\",\"block\":{\"window_id\":\"%@\"}}'", session, window];
+    NSString *inspect = [NSString stringWithFormat:@"clean --autostart=false block inspect %@ -s %@ --json\n", block, block];
+    NSString *focus = [NSString stringWithFormat:@"clean --autostart=false focus -s %@ %@\n", block, block];
+    NSString *list = @"clean --autostart=false client ls --json\n";
+    NSString *show = [NSString stringWithFormat:@"clean --autostart=false -C %@ do session.select session_id=%@ window_id=%@\n", app, session, window];
+    NSString *full = [@[inspect, focus, list, show] componentsJoinedByString:@""];
+    BOOL selected = [select(found, block) isEqual:session] && shown && [calls() isEqual:full];
+    // Remote Control 没打开：仍返回会话，由调用方退回 AppleScript。
+    refused = 1;
+    selected = selected && [select(found, block) isEqual:session] && !shown && [calls() isEqual:full];
+    // 找不到本机的 App 时不能去控制别的客户端。
+    clients = @"{\"clients\":[]}";
+    selected = selected && [select(found, block) isEqual:session] && !shown &&
+        [calls() isEqual:[@[inspect, focus, list] componentsJoinedByString:@""]];
+    if (!selected) NSLog(@"Rex 分屏选择错误：%@", calls());
+    // 分屏已关闭、返回内容不对时不能继续 focus，由调用方退回激活应用。
+    BOOL failed = !select(@"exit 3", block) && [calls() isEqual:inspect] &&
+        !select(@"echo '{\"session_id\":\"bad\"}'", block) && [calls() isEqual:inspect] &&
+        !select(found, @"--help") && calls().length == 0 && !CCPetsRexSelectBlock(nil, block, 42, NULL);
+    if (!failed) NSLog(@"Rex 分屏失败路径错误：%@", calls());
+    unsetenv("REX_BLOCK");
+    [NSFileManager.defaultManager removeItemAtPath:root error:nil];
+    return ok && selected && failed;
+}
+
+// 升级前启动的会话没有 rexBlock，要能从仍占着这个 TTY 的进程环境里补回来。
+static NSString *RexBlockFromTTY(const char *executable, const char *program) {
+    char tty[128] = {0};
+    char programEntry[64];
+    snprintf(programEntry, sizeof(programEntry), "TERM_PROGRAM=%s", program);
+    char *arguments[] = { (char *)executable, "--wait-fixture", NULL };
+    char *environment[] = { programEntry, "REX_BLOCK=block:01a25da6-340b-79bc-849e-b60438c56c31", NULL };
+    int master = -1;
+    pid_t pid = forkpty(&master, tty, NULL, NULL);
+    if (pid == 0) { execve(executable, arguments, environment); _exit(127); }
+    if (pid < 0) return @"forkpty failed";
+    NSDictionary *target = @{@"program": @"rex", @"tty": @(tty).lastPathComponent};
+    NSString *block = nil;
+    for (int attempt = 0; attempt < 40 && !block; attempt++) {
+        usleep(25000);
+        block = TerminalFocusTargetWithRexBlock(target)[@"rexBlock"];
+    }
+    NSDictionary *other = @{@"program": @"ghostty", @"tty": target[@"tty"]};
+    if (![TerminalFocusTargetWithRexBlock(other) isEqual:other]) block = @"non-Rex target changed";
+    kill(pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+    close(master);
+    return block;
+}
+
+static BOOL CheckRexTTY(const char *executable) {
+    NSString *found = RexBlockFromTTY(executable, "rex");
+    NSString *reused = RexBlockFromTTY(executable, "ghostty");
+    NSDictionary *gone = @{@"program": @"rex", @"tty": @"ttys-missing"};
+    if ([found isEqual:@"block:01a25da6-340b-79bc-849e-b60438c56c31"] && !reused &&
+        [TerminalFocusTargetWithRexBlock(gone) isEqual:gone]) return YES;
+    NSLog(@"按 TTY 补 Rex 分屏错误：found=%@ reused=%@", found, reused);
+    return NO;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc > 1 && strcmp(argv[1], "--probe") == 0) return RunProbe();
@@ -292,6 +391,9 @@ int main(int argc, const char *argv[]) {
             @"tty": @"ttys001", @"program": @"WarpTerminal",
             @"bundleID": @"dev.warp.Warp-Preview"
         }, @[@"dev.warp.Warp-Stable", @"dev.warp.Warp-Preview"]);
+        ok &= CheckCandidates(@"Rex", @{@"tty": @"ttys009", @"program": @"rex"}, @[@"com.superlogical.rex"]);
+        ok &= CheckRex();
+        ok &= CheckRexTTY(argv[0]);
         ok &= CheckCandidates(@"空目标", @{}, @[]);
         if (!ok) return EXIT_FAILURE;
         puts("终端回跳候选优先级测试通过");

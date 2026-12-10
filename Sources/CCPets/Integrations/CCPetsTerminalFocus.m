@@ -4,6 +4,7 @@
 #import "CCPetsProcessIdentity.h"
 #import "CCPetsIDEIntegration.h"
 #import "CCPetsVSCodeIntegration.h"
+#import "CCPetsRexIntegration.h"
 #import <fcntl.h>
 #import <limits.h>
 #import <float.h>
@@ -112,7 +113,8 @@ static NSString *HostApplicationBundleIdentifier(void) {
 }
 
 // KERN_PROCARGS2 的布局：argc（int），可执行文件路径，若干 \0 填充，然后是 argc 个参数。
-static NSArray<NSString *> *ProcessArguments(pid_t pid) {
+// 参数之后紧跟着环境变量；environment 非空时一并取出（系统自带程序的环境读不到，结果为空）。
+static NSArray<NSString *> *ProcessArgumentsAndEnvironment(pid_t pid, NSMutableArray<NSString *> *environment) {
     int name[3] = { CTL_KERN, KERN_PROCARGS2, pid };
     size_t size = 0;
     if (sysctl(name, 3, NULL, &size, NULL, 0) != 0 || size <= sizeof(int)) return @[];
@@ -132,7 +134,51 @@ static NSArray<NSString *> *ProcessArguments(pid_t pid) {
         [arguments addObject:argument ?: @""];
         offset += length + 1;
     }
+    while (environment && offset < size && bytes[offset] != '\0') {
+        size_t length = strnlen(bytes + offset, size - offset);
+        NSString *entry = [[NSString alloc] initWithBytes:bytes + offset length:length encoding:NSUTF8StringEncoding];
+        if (entry) [environment addObject:entry];
+        offset += length + 1;
+    }
     return arguments;
+}
+
+static NSArray<NSString *> *ProcessArguments(pid_t pid) {
+    return ProcessArgumentsAndEnvironment(pid, nil);
+}
+
+// 升级前启动的会话没有记录分屏 ID，从仍在这个 TTY 上运行的进程环境里补。
+NSDictionary *TerminalFocusTargetWithRexBlock(NSDictionary *target) {
+    NSString *program = [target[@"program"] isKindOfClass:NSString.class] ? target[@"program"] : nil;
+    NSString *tty = [target[@"tty"] isKindOfClass:NSString.class] ? [target[@"tty"] lastPathComponent] : nil;
+    if (target[@"rexBlock"] || tty.length == 0 || ![program.lowercaseString isEqualToString:@"rex"]) return target;
+    struct stat device;
+    if (stat([@"/dev/" stringByAppendingString:tty].fileSystemRepresentation, &device) != 0) return target;
+    int name[4] = { CTL_KERN, KERN_PROC, KERN_PROC_TTY, (int)device.st_rdev };
+    size_t size = 0;
+    if (sysctl(name, 4, NULL, &size, NULL, 0) != 0 || size == 0) return target;
+    NSMutableData *buffer = [NSMutableData dataWithLength:size + 8 * sizeof(struct kinfo_proc)];
+    size = buffer.length;
+    if (sysctl(name, 4, buffer.mutableBytes, &size, NULL, 0) != 0) return target;
+    const struct kinfo_proc *processes = buffer.bytes;
+    for (size_t index = 0; index < size / sizeof(struct kinfo_proc); index++) {
+        NSMutableArray<NSString *> *entries = [NSMutableArray array];
+        ProcessArgumentsAndEnvironment(processes[index].kp_proc.p_pid, entries);
+        NSMutableDictionary<NSString *, NSString *> *environment = [NSMutableDictionary dictionary];
+        for (NSString *entry in entries) {
+            for (NSString *key in @[@"TERM_PROGRAM", @"REX_BLOCK"]) {
+                NSString *prefix = [key stringByAppendingString:@"="];
+                if ([entry hasPrefix:prefix]) environment[key] = [entry substringFromIndex:prefix.length];
+            }
+        }
+        // 以进程自己的 TERM_PROGRAM 为准：TTY 编号可能已被别的终端复用。
+        NSString *block = CCPetsRexBlockForProgram(nil, environment);
+        if (!block) continue;
+        NSMutableDictionary *resolved = [target mutableCopy];
+        resolved[@"rexBlock"] = block;
+        return resolved;
+    }
+    return target;
 }
 
 // 新版 Codex 把各个终端里的会话都交给一个常驻的共享服务（codex app-server --managed-daemon）
@@ -185,6 +231,8 @@ NSDictionary *TerminalFocusTargetFromEnvironment(void) {
         target[@"ideInstance"] = ideInstance;
         target[@"ideTerminal"] = ideTerminal;
     }
+    NSString *rexBlock = CCPetsRexBlockForProgram(program, environment);
+    if (rexBlock) target[@"rexBlock"] = rexBlock;
     return target;
 }
 
@@ -270,6 +318,7 @@ static NSString *BundleIDForTerminalProgram(NSString *program) {
     if ([lower containsString:@"warp"]) return @"dev.warp.Warp-Stable";
     if ([lower containsString:@"wezterm"]) return @"com.github.wez.wezterm";
     if ([lower containsString:@"ghostty"]) return @"com.mitchellh.ghostty";
+    if ([lower isEqualToString:@"rex"]) return CCPetsRexBundleIdentifier;
     return @"";
 }
 
@@ -320,9 +369,17 @@ static BOOL ActivateApplicationAcrossSpaces(NSRunningApplication *application) {
 #pragma clang diagnostic pop
 }
 
+static BOOL ActivateRunningApplication(NSString *bundleID) {
+    NSRunningApplication *application =
+        [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleID].firstObject;
+    return application && ActivateApplicationAcrossSpaces(application);
+}
+
 BOOL ActivateTerminalFocusTarget(NSDictionary *target) {
     if (CCPetsRequestIDETerminalFocus(target)) return YES;
     if (CCPetsRequestVSCodeTerminalFocus(target)) return YES;
+    target = TerminalFocusTargetWithRexBlock(target);
+    if (CCPetsRequestRexFocus(target, ^{ ActivateRunningApplication(CCPetsRexBundleIdentifier); })) return YES;
     NSString *tty = SanitizedShortString(target[@"tty"], 64);
     // 候选按优先级往下试，没在运行的直接跳过：映射值和捕获值总有一个指向真正承载
     // 会话的那个应用，卡在第一个候选上就会白白丢掉一次可用的回跳。
