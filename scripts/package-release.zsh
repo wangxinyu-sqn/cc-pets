@@ -29,6 +29,9 @@ trap 'exit 143' TERM
 # artifacts out of the package. Only the two production entry points are signed.
 unset CC_PETS_RESOURCE_DIR
 "$root/scripts/build.sh" --universal "$runtime"
+# npm always drops .DS_Store from the tarball. Remove it before signing so neither
+# the app seal nor SHA256SUMS lists a file that customers never receive.
+/usr/bin/find "$runtime" -name .DS_Store -type f -delete
 identifier=com.universewang.cc-pets
 requirement="identifier \"$identifier\" and certificate leaf = H\"$identity\""
 for target in "$runtime/cc-pets" "$runtime/CC Pets.app"; do
