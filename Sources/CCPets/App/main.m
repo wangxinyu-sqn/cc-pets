@@ -99,8 +99,11 @@ int main(int argc, const char *argv[]) {
             return RestartAfterPID(pid, appPath, managed);
         }
         if (argc > 1 && strcmp(argv[1], "--hook") == 0) {
-            NSDictionary *ancestor = [ProviderFromEnvironment() isEqual:@"Claude"] ? CCBridgeFindAgentAncestor(getppid()) : nil;
-            return RecordHookEvent([ancestor[@"provider"] isEqual:@"Claude"] ? ancestor[@"pid"] : nil);
+            NSString *provider = ProviderFromEnvironment();
+            NSDictionary *payload = ReadHookPayload();
+            if ([provider isEqual:@"Codex"] && CCBridgeOwnsPromptEvent(payload)) return EXIT_SUCCESS;
+            NSDictionary *ancestor = [provider isEqual:@"Claude"] ? CCBridgeFindAgentAncestor(getppid()) : nil;
+            return RecordHookEvent(payload, provider, [ancestor[@"provider"] isEqual:@"Claude"] ? ancestor[@"pid"] : nil);
         }
         if (argc == 3 && strcmp(argv[1], "--agy-hook") == 0) return CCPetsRecordAntigravityHook(@(argv[2]));
         if (argc == 2 && strcmp(argv[1], "--agy-status-line") == 0) return CCPetsRecordAntigravityStatusLine();

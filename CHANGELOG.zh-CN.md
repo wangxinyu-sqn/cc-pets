@@ -24,6 +24,9 @@
 - Antigravity CLI 会话通过 Hooks 和 MCP 互发消息，消息在下一次模型调用时读取。
 - Antigravity App 对话可通过需手动开启的 Sidecar 自动唤醒：`cc-pets bridge configure --agy-app=on`。
 - 新增 `--agy-allow`，设置 Antigravity CLI 中免确认的 Bridge 工具。
+- 收到消息时终端只显示一行提醒，如 `● cc-bridge · piglet · 新消息提醒：测试一下`。Codex 和 Claude 积压多条时每条各一行，正文在同一轮里一次带入。
+- Codex 已经读过消息后，迟到的提醒不再调用模型。
+- 减少 Bridge 占用的上下文：会话身份不再每轮重复提供，工具描述里重复的说明已合并。
 - 新增可选的标签昵称（`--tab-title=on`，或「主菜单 → 桥接 → 桥接设置 → 标签昵称」），在 CLI 终端标签标题末尾追加 Bridge 名称。
 
 ### 启动保护

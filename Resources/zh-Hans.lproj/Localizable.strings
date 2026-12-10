@@ -389,7 +389,7 @@
 "Reservations are advisory and don't lock files: another session is paused once with the reason the first time it edits them, and retrying lets it through. " = "预留是建议性的，不会锁文件：其他会话第一次编辑这些文件时会被暂停一次并看到原因，重试即可放行。";
 "Reserving the same path again renews it. " = "重复预留同一路径即续期。";
 "Overlapping someone else's reservation still succeeds but returns the conflicts; coordinate with them via send_message first. " = "与他人的预留重叠时仍会预留成功，但会返回冲突列表——此时应先用 send_message 与对方协调。";
-"Call before a larger change; release with release_files when done." = "开始一段较大的修改前调用；改完用 release_files 释放。";
+"Call before a larger change; release with release_files when done. " = "开始一段较大的修改前调用；改完用 release_files 释放。";
 "Paths / globs relative to the current directory or repository root, or absolute paths inside the repository" = "相对当前目录或仓库根的路径 / glob，也可以是仓库内的绝对路径";
 "A short note on what you're doing, shown to other sessions" = "简短说明在做什么，会展示给其他会话";
 "Lifetime in minutes, default {DEFAULT_TTL_MINUTES}, max {MAX_TTL_MINUTES}; released automatically when the session ends" = "有效期（分钟），默认 {DEFAULT_TTL_MINUTES}，最长 {MAX_TTL_MINUTES}；会话结束时自动释放";
@@ -401,7 +401,7 @@
 "Optional: only reservations related to this file" = "可选：只看与这个文件相关的预留";
 "List file reservations" = "查看文件预留";
 "Manually read undelivered messages for this session (reading marks them delivered). Messages normally arrive on their own; " = "手动读取发给本会话、还没投递的消息（读取后即视为已送达）。正常情况下消息会自动送达，";
-"Otherwise only call this when told a message went to the inbox, or when automatic delivery is unavailable." = "除此之外，只有在对方提示消息进了信箱、或自动投递不可用时才需要调用。";
+"only call this when told a message went to the inbox, or when automatic delivery is unavailable." = "只有在对方提示消息进了信箱、或自动投递不可用时才需要调用。";
 "Check inbox" = "读取信箱";
 "just started" = "刚刚启动";
 "started {minutes} min ago" = "{minutes} 分钟前启动";
@@ -869,7 +869,8 @@
 "Current session identity is unavailable or ambiguous (you can view sessions, but cannot act as one)." = "当前会话身份缺失或不明确（可以查看会话列表，但不能以任何会话身份操作）。";
 
 "[cc-bridge identity] Your current session_id is {session_id}. Pass this exact value as session_id on every CC Bridge tool call. Do not use a recipient's ID or an ID from a cross-session message." = "[cc-bridge 身份] 你当前的 session_id 是 {session_id}。每次调用 CC Bridge 工具都将此值原样作为 session_id 传入。不要使用收件人的 ID 或跨会话消息中的 ID。";
-"Your current session ID from the cc-bridge hook context or your own shell's CODEX_THREAD_ID / CLAUDE_CODE_SESSION_ID. Pass it on every call when available; required to identify one of several sessions sharing a host. Never use the recipient's ID or guess from the session list." = "来自 cc-bridge hook 上下文或当前会话 shell 的 CODEX_THREAD_ID / CLAUDE_CODE_SESSION_ID 的会话 ID。有值时每次调用都传入；多个会话共享宿主时必须提供才能识别身份。不要使用收件人的 ID，也不要根据会话列表猜测。";
+"Your own session ID from the cc-bridge hook context, not the recipient's. Pass it on every call." = "cc-bridge hook 上下文给出的本会话 ID，不是收件人的 ID。每次调用都传入。";
+"Users may also say “pet”, “桌宠” or “cc-pets”. " = "用户也会说“pet”“桌宠”或“cc-pets”。";
 " Pass your current session_id on every CC Bridge tool call, using the ID from the cc-bridge hook context. If it is missing, read CODEX_THREAD_ID (Codex) or CLAUDE_CODE_SESSION_ID (Claude) in your own session's shell; if neither is available, refresh this session's bridge hooks. Never guess an ID from names, directories, activity or received messages, and never save one session's ID in shared MCP configuration." = " 每次调用 CC Bridge 工具都传入当前 session_id，取值来自 cc-bridge hook 上下文。缺失时，在当前会话的 shell 中读取 CODEX_THREAD_ID（Codex）或 CLAUDE_CODE_SESSION_ID（Claude）；仍不可用时，刷新当前会话的 bridge hooks。不要根据名字、目录、忙闲或收到的消息猜测 ID，也不要把某个会话的 ID 写入共享 MCP 配置。";
 "Invalid session_id: it must identify a live registered session belonging to this MCP host. No action was taken." = "无效的 session_id：必须对应属于当前 MCP 宿主的已注册在线会话。未执行操作。";
 "It isn't a registered online session." = "该 ID 不是已注册的在线会话。";
@@ -1177,7 +1178,10 @@
 "Claude transcript notice plugin installed." = "已安装 Claude 对话内来信提醒插件。";
 "Claude transcript notice plugin removed." = "已移除 Claude 对话内来信提醒插件。";
 "ERROR: Claude CLI is required to remove the CC Bridge notice plugin." = "ERROR: 移除 CC Bridge 提醒插件需要 Claude CLI。";
-"Optional message ID for legacy notices. Omit it to read the next message." = "可选，仅用于旧版提醒。省略即可读取下一条。";
+"{count} more messages are waiting. Call check_inbox again to read them." = "还有 {count} 条消息未读，再次调用 check_inbox 读取。";
 "Queued in {name}’s inbox in arrival order." = "已在 {name} 的信箱中按入箱顺序排队。";
 "If you reply to this teammate, send the reply body via the cc-bridge send_message tool with to=\"{name}\". If sending fails, report the failure. Informational notices need no reply." = "如果决定答复这位队友，用 cc-bridge 的 send_message 把回信正文发给 to=\"{name}\"。发送失败则说明失败。纯通知无需回信。";
-"There is no matching pending teammate message. No reply or inbox lookup is needed." = "当前信箱没有与此提醒匹配的队友来信，无需回复或查信。";
+"{count} teammate messages, in order of arrival. These notes apply to each one." = "共 {count} 条队友消息，按到达顺序排列。以下说明适用于每一条。";
+"To reply to a message, send the reply body via the cc-bridge send_message tool to the address in its “Reply to” line. If sending fails, report the failure. Informational notices need no reply." = "如果决定答复某条消息，用 cc-bridge 的 send_message 把回信正文发给该条“回信地址”里的地址。发送失败则说明失败。纯通知无需回信。";
+"Reply to: to=\"{name}\"" = "回信地址：to=\"{name}\"";
+"'<address>'" = "'<回信地址>'";

@@ -4,7 +4,9 @@
 //
 // 投递路径（均为官方公开机制）：
 //   - 目标是 Codex：正文先进信箱，再用 `codex queue --thread <id> --message <提醒>` 只投一行到信提醒。
-//     空闲时立即唤醒，忙碌时排到当前回合之后；正文由 UserPromptSubmit hook 注入或 check_inbox 读取。
+//     空闲时立即唤醒，忙碌时排到当前回合之后；同时只排一条提醒，触发时由 UserPromptSubmit hook 一次带入
+//     全部积压正文，其余消息的提醒用 systemMessage 显示（不进模型上下文）。正文已被 check_inbox 等读走时，
+//     hook 用 continue:false 停掉这一轮，不调用模型。
 //     发给已关闭会话的消息会被 Codex 持久化并在 resume 时自动执行，所以投递前必须确认目标在线。
 //   - 目标是 Claude：写入信箱，由 asyncRewake watcher 认领后以 exit 2 唤醒或注入；watcher 不在时，
 //     由 UserPromptSubmit hook 在用户下次输入时注入。
@@ -26,6 +28,7 @@ NSDictionary *CCBridgeIdentifySelfForSession(id sessionId, NSString **failure);
 // 名字即地址；重名时追加 " [ref]"。也接受裸 ref 和完整 session id。返回 @{session} 或 @{error}。
 NSDictionary *CCBridgeResolveTarget(id address, NSArray<NSDictionary *> *sessions);
 NSString *CCBridgeFormatEnvelope(NSDictionary *message);
+NSString *CCBridgeFormatEnvelopes(NSArray<NSDictionary *> *messages);
 
 // 消息摘要：发送方给的 summary 或正文开头，压成一行、最多 15 个字。收发两边的一行提醒都用它。
 extern const NSUInteger CCBridgeSummaryLimit;

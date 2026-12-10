@@ -163,8 +163,8 @@ Sidecar 和对应的 App 设置。[Google Sidecars 文档](https://antigravity.g
 
 ### 当前会话身份
 
-所有 MCP 工具都支持可选的 `session_id` 参数，用来标识调用者。Bridge 在 `SessionStart` 和
-`UserPromptSubmit` hook 的上下文中提供当前 ID，Agent 应在每次调用中原样传入；旧会话缺少该上下文时，
+所有 MCP 工具都支持可选的 `session_id` 参数，用来标识调用者。Bridge 在会话开始、恢复和压缩上下文后，
+通过 `SessionStart` hook 提供当前 ID，普通回合不再重复；中途才开启 Bridge 的会话在下一次输入时补一次，带入来信时也会附上。Agent 应在每次调用中原样传入；旧会话缺少该上下文时，
 可从当前会话 shell 的 `CODEX_THREAD_ID`（Codex）或 `CLAUDE_CODE_SESSION_ID`（Claude）读取。
 不要使用收件人的 ID、从在线列表猜测，或把某个会话的 ID 固定写进共享 MCP 配置。
 
@@ -295,9 +295,11 @@ Claude Code 的 watcher 在会话启动和每轮结束时挂上，新挂上的�
 
 四端的收件提醒都形如 `● cc-bridge · piglet · 新消息提醒：测试一下`。宠物名使用英文，自定义名和摘要保留原文；消息 ID 仅用于内部投递。
 
-- Codex 和 agy App 每次只提醒队首，分别由 `UserPromptSubmit` 和 `PreInvocation` 注入一条正文。相同摘要也按入箱顺序交付。
-- Claude 的 watcher 每次投递一条，Claude Code 2.1.314 及以上版本的终端 Mod 在 hook 下方显示摘要。Bridge 为已登记的 Claude 账号安装本地插件 `cc-bridge-notices@cc-pets-local`。agy CLI 在下一次 `PreInvocation` 时取一条。
-- 已有正文时直接处理。缺少正文时，`check_inbox()` 可补取队首。决定回信时，使用 `send_message` 将回信正文发给信封指定的来源地址。
+- 积压多条时，Codex 和 Claude 在同一轮里按入箱顺序收到全部正文，共用一份说明。单批约 8 KB，超出的留到下一批。
+- Codex 同时只排一条提醒，触发时由 `UserPromptSubmit` 带入正文，其余消息各显示一行 `↳ Hook · ● cc-bridge · …`，这几行不进模型上下文。消息已经随用户输入或 `check_inbox` 读走时，迟到的提醒会被停掉，只显示 `Hook stopped`，不调用模型。
+- agy App 每次只提醒队首，由 `PreInvocation` 注入一条正文。相同摘要也按入箱顺序交付。
+- Claude 的每条消息各显示一行摘要：Claude Code 2.1.314 及以上版本的终端 Mod 在 hook 下方显示摘要。Bridge 为已登记的 Claude 账号安装本地插件 `cc-bridge-notices@cc-pets-local`。agy CLI 在下一次 `PreInvocation` 时取一条。
+- 已有正文时直接处理。缺少正文时，用 `check_inbox()` 补取积压的消息。决定回信时，使用 `send_message` 将回信正文发给信封指定的来源地址。
 
 命令行发送可以用 `cc-pets bridge send --summary "<摘要>" <to> <消息…>` 指定摘要。
 

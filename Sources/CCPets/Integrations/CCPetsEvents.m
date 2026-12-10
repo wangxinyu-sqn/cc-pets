@@ -225,13 +225,15 @@ BOOL HookValueIndicatesFailure(id value) {
     return HookValueIndicatesFailureAtDepth(value, 0);
 }
 
-int RecordHookEvent(NSNumber *clientPID) {
+NSDictionary *ReadHookPayload(void) {
     NSData *input = [NSFileHandle.fileHandleWithStandardInput readDataToEndOfFile];
     NSDictionary *payload = input.length > 0 ? [NSJSONSerialization JSONObjectWithData:input options:0 error:nil] : nil;
-    if (![payload isKindOfClass:NSDictionary.class]) return EXIT_SUCCESS;
+    return [payload isKindOfClass:NSDictionary.class] ? payload : nil;
+}
+
+int RecordHookEvent(NSDictionary *payload, NSString *provider, NSNumber *clientPID) {
     NSString *event = payload[@"hook_event_name"];
     if (![event isKindOfClass:NSString.class] || event.length == 0) return EXIT_SUCCESS;
-    NSString *provider = ProviderFromEnvironment();
     NSDictionary *terminal = TerminalFocusTargetForHook(payload, provider);
     if ([terminal[@"deferredSessionEnd"] boolValue]) return EXIT_SUCCESS;
     BOOL lifecycle = [event isEqualToString:@"SessionStart"] || [event isEqualToString:@"SessionEnd"];

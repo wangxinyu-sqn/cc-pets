@@ -362,6 +362,23 @@ BOOL CCBridgeSetSessionTerminal(NSString *session, NSDictionary *terminal, NSTim
     }) boolValue];
 }
 
+BOOL CCBridgeIdentityProvided(NSDictionary *record) {
+    NSNumber *pid = CCBridgeSessionHostPID(record);
+    return pid && [record[@"identityPid"] isEqual:pid];
+}
+
+void CCBridgeMarkIdentityProvided(NSString *session) {
+    if (!CCBridgeSafeSessionId(session)) return;
+    CCBridgeWithLock(@"sessions", ^id {
+        NSMutableDictionary *record = [CCBridgeReadSession(session) mutableCopy];
+        NSNumber *pid = CCBridgeSessionHostPID(record);
+        if (!pid || CCBridgeIdentityProvided(record)) return nil;
+        record[@"identityPid"] = pid;
+        CCBridgeWriteJSON(SessionFile(session), record);
+        return nil;
+    });
+}
+
 void CCBridgeRemoveSessionIfOffline(id sessionId) {
     NSString *safe = CCBridgeSafeSessionId(sessionId);
     if (!safe) return;
@@ -804,23 +821,15 @@ NSDictionary *CCBridgeReserveWakeHead(NSString *session, NSTimeInterval lease, N
     });
 }
 
-static NSArray<NSDictionary *> *ClaimInbox(id sessionId, BOOL single, NSString *noticeID, NSString *wakeLine, BOOL manual) {
+static NSArray<NSDictionary *> *ClaimInbox(id sessionId, BOOL wait, NSArray<NSDictionary *> *(^select)(NSArray<NSDictionary *> *entries)) {
     NSString *safe = CCBridgeSafeSessionId(sessionId);
-    if (!safe || (noticeID && !IsMessageId(noticeID))) return @[];
+    if (!safe) return @[];
     NSString *key = [@"inbox-" stringByAppendingString:safe];
-    NSString *lock = noticeID || wakeLine || manual ? WaitForLock(key) : CCBridgeAcquireLock(key);
+    NSString *lock = wait ? WaitForLock(key) : CCBridgeAcquireLock(key);
     if (!lock) return @[];
     @try {
         NSArray *entries = OrderedInboxLocked(safe);
-        if (single) {
-            NSDictionary *head = entries.firstObject;
-            NSDictionary *receipt = head ? CCBridgeReadReceipt(head[@"id"]) : nil;
-            BOOL eligible = manual || !NoticeReserved(receipt);
-            if (noticeID) eligible = [head[@"id"] isEqual:noticeID]; // queued by an older Bridge
-            else if (wakeLine) eligible = [receipt[@"wakeLine"] isEqual:wakeLine];
-
-            entries = head && eligible ? @[head] : @[];
-        }
+        if (select) entries = select(entries);
         NSString *claimed = CCBridgeSubdirectory(@[@"claimed", safe]);
         for (NSDictionary *entry in entries) {
             NSString *name = [entry[@"id"] stringByAppendingPathExtension:@"json"];
@@ -839,11 +848,38 @@ static NSArray<NSDictionary *> *ClaimInbox(id sessionId, BOOL single, NSString *
 }
 
 NSArray<NSDictionary *> *CCBridgeClaimInbox(id sessionId) {
-    return ClaimInbox(sessionId, NO, nil, nil, NO);
+    return ClaimInbox(sessionId, NO, nil);
 }
 
-NSArray<NSDictionary *> *CCBridgeClaimInboxHead(id sessionId, NSString *noticeID, NSString *wakeLine, BOOL manual) {
-    return ClaimInbox(sessionId, YES, noticeID, wakeLine, manual);
+// Codex 0.175 把超过约 10,000 字节的 hook 输出转存成文件，只给模型留一段预览。一批正文加上封装要低于它；
+// 单条就超限的消息照旧单独投递。
+static const NSUInteger InboxBatchLimit = 8 * 1024;
+static const NSUInteger InboxEntryOverhead = 256;
+
+NSArray<NSDictionary *> *CCBridgeClaimInboxBatch(id sessionId, BOOL wait) {
+    return ClaimInbox(sessionId, wait, ^NSArray<NSDictionary *> *(NSArray<NSDictionary *> *entries) {
+        NSUInteger total = 0, count = 0;
+        for (NSDictionary *entry in entries) {
+            NSArray *files = [entry[@"attachments"] isKindOfClass:NSArray.class] ? entry[@"attachments"] : @[];
+            total += InboxEntryOverhead + [StringValue(entry[@"body"]) lengthOfBytesUsingEncoding:NSUTF8StringEncoding] +
+                [[files componentsJoinedByString:@"\n"] lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+            if (count > 0 && total > InboxBatchLimit) break;
+            count++;
+        }
+        return [entries subarrayWithRange:NSMakeRange(0, count)];
+    });
+}
+
+NSArray<NSDictionary *> *CCBridgeClaimInboxHead(id sessionId, NSString *noticeID, NSString *wakeLine) {
+    if (noticeID && !IsMessageId(noticeID)) return @[];
+    return ClaimInbox(sessionId, noticeID || wakeLine, ^NSArray<NSDictionary *> *(NSArray<NSDictionary *> *entries) {
+        NSDictionary *head = entries.firstObject;
+        NSDictionary *receipt = head ? CCBridgeReadReceipt(head[@"id"]) : nil;
+        BOOL eligible = !NoticeReserved(receipt);
+        if (noticeID) eligible = [head[@"id"] isEqual:noticeID]; // queued by an older Bridge
+        else if (wakeLine) eligible = [receipt[@"wakeLine"] isEqual:wakeLine];
+        return head && eligible ? @[head] : @[];
+    });
 }
 
 void CCBridgeFinishInbox(id sessionId, NSArray<NSDictionary *> *messages, NSString *transport) {

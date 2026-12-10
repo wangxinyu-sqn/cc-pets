@@ -25,6 +25,9 @@ truth for the version.
 - Antigravity CLI sessions exchange messages through hooks and MCP; messages are picked up on the next model invocation.
 - Antigravity App conversations can be woken through an opt-in Sidecar: `cc-pets bridge configure --agy-app=on`.
 - Add `--agy-allow` to skip approval for Bridge tools in Antigravity CLI.
+- Show a one-line notice for each incoming message, such as `● cc-bridge · piglet · New message: Ping`. When several are waiting, Codex and Claude get one line per message and receive all the bodies in a single turn.
+- Stop late Codex notices without a model call when their messages have already been read.
+- Use less context: the session identity is no longer repeated on every turn, and repeated notes in tool descriptions are merged.
 - Add opt-in tab nicknames (`--tab-title=on`, or Main menu → Bridge → Bridge Settings → Tab nicknames) that append the Bridge name to CLI terminal tab titles.
 
 ### Launch protection

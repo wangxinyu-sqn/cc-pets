@@ -169,7 +169,9 @@ the managed Sidecar and its App setting. [Google Sidecars documentation](https:/
 ### Current session identity
 
 Every MCP tool accepts an optional `session_id` identifying the caller. Bridge supplies the current ID
-in `SessionStart` and `UserPromptSubmit` hook context; agents should pass that exact value on each call.
+through the `SessionStart` hook when a session starts, resumes or compacts its context, and doesn't repeat
+it on ordinary turns. A session that was already running when Bridge was enabled gets it with the next
+prompt, and delivered messages include it. Agents should pass that exact value on each call.
 For an existing session without this context, read `CODEX_THREAD_ID` (Codex) or
 `CLAUDE_CODE_SESSION_ID` (Claude) from that session's own shell. Do not use a recipient's ID, guess
 from the online list, or hard-code one session's ID in shared MCP configuration.
@@ -318,9 +320,11 @@ that order. Messages stored before the upgrade come first in their original ID o
 
 All four receivers show notices such as `● cc-bridge · piglet · New message: Ping`. Generated pet names use English. Custom names and summaries retain their original text. Delivery IDs stay internal.
 
-- Codex and the Antigravity App notify only the head. UserPromptSubmit and PreInvocation respectively inject one body in inbox order, even for identical summaries.
-- Claude's watcher delivers one message at a time. The bundled `cc-bridge-notices@cc-pets-local` plugin draws its summary below the hook feedback in Claude Code terminals on v2.1.314 or later. Antigravity CLI receives one message at its next PreInvocation.
-- Handle the injected body directly. If it is missing, `check_inbox()` can recover the head. To reply, send the reply body with `send_message` to the address supplied by the envelope.
+- When several messages are waiting, Codex and Claude receive all the bodies in one turn, in inbox order, with the handling notes written once. A batch holds about 8 KB; the rest follows in the next one.
+- Codex queues one notice at a time. When it runs, UserPromptSubmit supplies the bodies and shows one `↳ Hook · ● cc-bridge · …` line for each remaining message; those lines stay out of the model context. If the messages were already read with a user prompt or `check_inbox`, the late notice is stopped: it shows `Hook stopped` and makes no model call.
+- The Antigravity App is notified of the head only, and PreInvocation injects one body in inbox order, even for identical summaries.
+- Claude shows one summary line per message. The bundled `cc-bridge-notices@cc-pets-local` plugin draws them below the hook feedback in Claude Code terminals on v2.1.314 or later. Antigravity CLI receives one message at its next PreInvocation.
+- Handle the injected body directly. If it is missing, `check_inbox()` reads the waiting messages. To reply, send the reply body with `send_message` to the address supplied by the envelope.
 
 From the CLI, set the summary with `cc-pets bridge send --summary "<summary>" <to> <message…>`.
 
